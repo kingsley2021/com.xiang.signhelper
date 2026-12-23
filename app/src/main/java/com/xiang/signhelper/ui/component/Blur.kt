@@ -10,7 +10,7 @@ import top.yukonga.miuix.kmp.blur.BlurColors
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
-import top.yukonga.miuix.kmp.shader.isRenderEffectSupported
+import top.yukonga.miuix.kmp.material.isRenderEffectSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -38,22 +38,6 @@ val LocalEnableBlur = staticCompositionLocalOf { true }
 val LocalBottomBlurBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
 /**
- * 顶栏（以及页面内容）共用的模糊背板，由 `MainScreen` 提供。
- *
- * ## 为什么要共享，而不是每页各建一个
- *
- * `LayerBackdrop` 不是个轻量对象：它要分配离屏纹理，并且**持续录制**被标记内容的
- * 每一次绘制。之前 `PageScaffold` 自己每页建一个，于是：
- *
- * - 每个页签 = 1 份离屏纹理 + 1 份录制的绘制工作；
- * - 切页时旧的销毁、新的创建，分配与首帧录制都落在主线程 —— 这就是切页卡顿的来源。
- *
- * KernelSU 的做法是**只在 MainActivity 建一次**，往下传给所有页面。
- * 这里改成同样的结构：能用共享的就用，取不到（独立子页如 About）才自己建。
- */
-val LocalTopBarBlurBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
-
-/**
  * 建一个模糊背板。
  *
  * `drawContent()` 是关键 —— 它把这一层的绘制结果录进 backdrop，
@@ -65,10 +49,7 @@ val LocalTopBarBlurBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 fun rememberBlurBackdrop(enableBlur: Boolean): LayerBackdrop? {
     if (!enableBlur || !isRenderEffectSupported()) return null
     val surfaceColor = MiuixTheme.colorScheme.surface
-    return rememberLayerBackdrop {
-        drawRect(surfaceColor)
-        drawContent()
-    }
+    return rememberLayerBackdrop(backgroundColor = surfaceColor)
 }
 
 /**

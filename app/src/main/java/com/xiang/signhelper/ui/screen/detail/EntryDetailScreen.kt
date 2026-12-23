@@ -15,13 +15,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,15 +39,16 @@ import androidx.compose.ui.unit.sp
 import com.xiang.signhelper.R
 import com.xiang.signhelper.data.SignStore
 import com.xiang.signhelper.ui.component.AppIcon
-import com.xiang.signhelper.ui.component.cardPadding
 import com.xiang.signhelper.ui.component.SignatureInfoDialog
 import com.xiang.signhelper.ui.component.SignaturePreview
+import com.xiang.signhelper.ui.component.cardPadding
 import com.xiang.signhelper.ui.component.rememberAppIcon
+import com.xiang.signhelper.ui.component.rememberCopyText
 import com.xiang.signhelper.util.SignatureUtil
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -53,9 +56,10 @@ import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
@@ -74,13 +78,14 @@ fun EntryDetailScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val copyText = rememberCopyText()
     val entry = SignStore.entries.firstOrNull { it.packageName == packageName }
     LaunchedEffect(entry) { if (entry == null) onBack() }
     val current = entry ?: return
 
     var original by remember(current.packageName) { mutableStateOf(current.originalSignature) }
-    var forged by remember(current.packageName) { mutableStateOf(current.forgedSignature) }
+    val field = remember(current.packageName) { TextFieldState(current.forgedSignature) }
+    val forged = field.text.toString()
     var showInfo by remember { mutableStateOf(false) }
     val prettyOriginal = remember(original) { SignatureUtil.prettifyHex(original) }
     BackHandler(onBack = onBack)
@@ -121,13 +126,13 @@ fun EntryDetailScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            GlassTopAppBar(
                 title = current.apkName,
                 scrollBehavior = scrollBehavior,
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    GlassIconButton(onClick = onBack) {
                         Icon(
-                            imageVector = MiuixIcons.Back,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                             contentDescription = stringResource(R.string.common_back),
                             tint = MiuixTheme.colorScheme.onBackground,
                         )
@@ -185,7 +190,7 @@ fun EntryDetailScreen(
                         modifier = Modifier.padding(16.dp),
                         onClick = { showInfo = true },
                         onLongClick = {
-                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(original))
+                            copyText(original)
                             Toast.makeText(
                                 context,
                                 context.getString(R.string.common_copied),
@@ -201,12 +206,9 @@ fun EntryDetailScreen(
                 Card(modifier = Modifier.cardPadding()) {
                     Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                         TextField(
-                            value = forged,
-                            onValueChange = { forged = it },
+                            state = field,
                             label = stringResource(R.string.detail_forged_hint),
-                            singleLine = false,
-                            minLines = 1,
-                            maxLines = 3,
+                            lineLimits = TextFieldLineLimits.MultiLine(1, 3),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         if (!valid && forged.isNotBlank()) {

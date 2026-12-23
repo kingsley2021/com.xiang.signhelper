@@ -7,26 +7,26 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.xiang.signhelper.config.Config
+import com.xiang.signhelper.data.SignStore
 import com.xiang.signhelper.ui.component.LocalBottomBlurBackdrop
 import com.xiang.signhelper.ui.component.LocalEnableBlur
-import com.xiang.signhelper.ui.component.LocalTopBarBlurBackdrop
 import com.xiang.signhelper.ui.component.bottombar.BottomBarDestination
 import com.xiang.signhelper.ui.component.bottombar.FloatingBottomBar
 import com.xiang.signhelper.ui.component.bottombar.bottomBarContentPadding
 import com.xiang.signhelper.ui.component.rememberBlurBackdrop
 import com.xiang.signhelper.ui.navigation3.LocalNavigator
-import com.xiang.signhelper.data.SignStore
 import com.xiang.signhelper.ui.navigation3.Route
 import com.xiang.signhelper.ui.screen.about.AboutScreen
 import com.xiang.signhelper.ui.screen.catalog.CatalogScreen
@@ -44,12 +44,9 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
  */
 @Composable
 fun MainScreen(
-    /** 二级页选中的应用包名；交给应用目录读签名/入库后清空。 */
-    pendingInstalledPackage: String? = null,
-    onPendingInstalledConsumed: () -> Unit = {},
     onOpenInstalledPicker: () -> Unit = {},
 ) {
-    var oobeDone by remember { mutableStateOf(Config.isOobeDone()) }
+    var oobeDone by rememberSaveable { mutableStateOf(Config.isOobeDone()) }
     if (!oobeDone) {
         OobeScreen(onDone = { oobeDone = true })
         return
@@ -63,7 +60,6 @@ fun MainScreen(
 
     val enableBlur = LocalEnableBlur.current
     val bottomBackdrop = rememberBlurBackdrop(enableBlur)
-    val topBarBackdrop = rememberBlurBackdrop(enableBlur)
 
     var contentVisible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { contentVisible = true }
@@ -78,14 +74,13 @@ fun MainScreen(
         .graphicsLayer { alpha = contentAlpha }) {
     CompositionLocalProvider(
         LocalBottomBlurBackdrop provides bottomBackdrop,
-        LocalTopBarBlurBackdrop provides topBarBackdrop,
     ) {
         Scaffold(
             bottomBar = {
                 FloatingBottomBar(
-                    selectedIndex = pagerState.currentPage,
+                    selectedIndex = pagerState.targetPage,
                     onSelect = { index ->
-                        if (index != pagerState.currentPage) {
+                        if (index != pagerState.targetPage || pagerState.isScrollInProgress) {
                             scope.launch { pagerState.animateScrollToPage(index) }
                         }
                     },
@@ -106,14 +101,13 @@ fun MainScreen(
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxSize(),
-                    beyondViewportPageCount = 1,
+                    key = { tabs[it] },
                     overscrollEffect = null,
                 ) { page ->
                     when (tabs[page]) {
                         BottomBarDestination.Catalog -> CatalogScreen(
                             bottomPadding = bottomPadding,
-                            pendingInstalledPackage = pendingInstalledPackage,
-                            onPendingInstalledConsumed = onPendingInstalledConsumed,
+                            isForeground = navigator.current() == Route.Main && pagerState.settledPage == page,
                             onOpenInstalledPicker = onOpenInstalledPicker,
                             onOpenDetail = { packageName, fromPicker ->
                                 // 多签名应用走专属页面，其余仍是原来的详情页。

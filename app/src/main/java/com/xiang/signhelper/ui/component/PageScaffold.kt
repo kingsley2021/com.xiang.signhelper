@@ -1,53 +1,56 @@
 package com.xiang.signhelper.ui.component
 
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import androidx.compose.foundation.layout.size
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xiang.signhelper.R
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
@@ -82,28 +85,20 @@ fun PageScaffold(
     subtitle: String = "",
     bottomPadding: Dp = 0.dp,
     actions: @Composable RowScope.() -> Unit = {},
+    headerProgress: (() -> Float)? = null,
     content: @Composable (contentPadding: PaddingValues, scrollBehavior: ScrollBehavior) -> Unit,
 ) {
     val isWideScreen = LocalConfiguration.current.screenWidthDp >= WIDE_SCREEN_DP
     val scrollBehavior = MiuixScrollBehavior()
 
-    // 顶栏模糊：背板在这一层建，并把**内容**录进去（下面的 layerBackdrop），
-    // 标题栏那边才有源可糊。和底栏是同一套机制，见 Blur.kt 的说明。
+    // Pager 转场时相邻页会同时绘制，每一页必须独占录制内容的图层。
     val enableBlur = LocalEnableBlur.current
-    // 优先复用 MainScreen 下发的共享背板；只有独立子页（如 About）才自己建。
-    // 自己建的代价见 LocalTopBarBlurBackdrop 的注释。
-    val sharedBackdrop = LocalTopBarBlurBackdrop.current
-    val ownBackdrop = if (sharedBackdrop == null) rememberBlurBackdrop(enableBlur) else null
-    val barBackdrop = sharedBackdrop ?: ownBackdrop
-    val blurActive = enableBlur && barBackdrop != null
-    // 模糊时标题栏底色透明，让糊出来的内容透上来；否则用 Miuix 默认的 surface
-    val barColor = if (blurActive) Color.Transparent else MiuixTheme.colorScheme.surface
-
+    val barBackdrop = rememberBlurBackdrop(enableBlur)
     val navigationIcon: @Composable () -> Unit = {
         if (onBack != null) {
-            IconButton(onClick = onBack) {
+            GlassIconButton(onClick = onBack) {
                 Icon(
-                    imageVector = MiuixIcons.Back,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
                     contentDescription = stringResource(R.string.common_back),
                     tint = MiuixTheme.colorScheme.onBackground,
                 )
@@ -113,27 +108,18 @@ fun PageScaffold(
 
     Scaffold(
         topBar = {
-            BlurredBar(backdrop = barBackdrop, blurActive = enableBlur) {
-                if (isWideScreen) {
-                    SmallTopAppBar(
-                        title = stringResource(titleRes),
-                        subtitle = subtitle,
-                        scrollBehavior = scrollBehavior,
-                        navigationIcon = navigationIcon,
-                        actions = actions,
-                        color = barColor,
-                    )
-                } else {
-                    TopAppBar(
-                        title = stringResource(titleRes),
-                        subtitle = subtitle,
-                        scrollBehavior = scrollBehavior,
-                        navigationIcon = navigationIcon,
-                        actions = actions,
-                        color = barColor,
-                    )
-                }
-            }
+            GlassTopAppBar(
+                title = stringResource(titleRes),
+                subtitle = subtitle,
+                expandable = headerProgress == null && !isWideScreen,
+                titleAlpha = { ((headerProgress?.invoke() ?: 1f) - 0.35f).coerceIn(0f, 0.65f) / 0.65f },
+                backgroundAlpha = { if ((headerProgress?.invoke() ?: 1f) >= 1f) 1f else 0f },
+                progressiveBlur = barBackdrop != null,
+                backdrop = barBackdrop,
+                scrollBehavior = scrollBehavior,
+                navigationIcon = navigationIcon,
+                actions = actions,
+            )
         },
     ) { innerPadding ->
         Box(
@@ -255,7 +241,8 @@ fun TextInputDialog(
     /** 输入框内右侧的小按钮（例如"选择目录"）。 */
     trailingIcon: @Composable (() -> Unit)? = null,
 ) {
-    var text by remember(show, initial) { mutableStateOf(initial) }
+    val field = remember(show, initial) { TextFieldState(initial) }
+    val text = field.text.toString()
     val valid = validate(text)
 
     OverlayDialog(
@@ -266,10 +253,9 @@ fun TextInputDialog(
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             TextField(
-                value = text,
-                onValueChange = { text = it },
+                state = field,
                 label = title,
-                singleLine = true,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 trailingIcon = trailingIcon,
             )
             Spacer(modifier = Modifier.height(16.dp))
@@ -326,7 +312,7 @@ fun SignatureInfoDialog(
     onRefresh: (() -> Unit)? = null,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val copyText = rememberCopyText()
     val copiedText = stringResource(R.string.common_copied)
     OverlayDialog(
         show = show,
@@ -382,7 +368,7 @@ fun SignatureInfoDialog(
                 TextButton(
                     text = stringResource(R.string.common_copy),
                     onClick = {
-                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(signature))
+                        copyText(signature)
                         android.widget.Toast.makeText(context, copiedText, android.widget.Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.weight(1f),
@@ -434,4 +420,24 @@ fun SignaturePreview(
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
     }
+}
+@Composable
+internal fun rememberCopyText(): (String) -> Unit {
+    val clipboard = androidx.compose.ui.platform.LocalClipboard.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    return { text ->
+        scope.launch {
+            clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(android.content.ClipData.newPlainText(null, text)))
+        }
+    }
+}
+
+@Composable
+internal fun PreferenceSymbol(symbol: VariableSymbol) {
+    Icon(
+        painter = rememberSymbolPainter(symbol),
+        contentDescription = null,
+        modifier = Modifier.padding(end = 12.dp).size(22.dp),
+        tint = MiuixTheme.colorScheme.onSurface,
+    )
 }

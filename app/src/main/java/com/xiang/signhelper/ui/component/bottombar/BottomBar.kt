@@ -5,13 +5,13 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.xiang.signhelper.R
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.GridView
-import top.yukonga.miuix.kmp.icon.extended.Info
-import top.yukonga.miuix.kmp.icon.extended.Settings
+import top.yukonga.miuix.kmp.icon.symbol.GridView
+import top.yukonga.miuix.kmp.icon.symbol.Info
+import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
 
 /**
  * 底部导航的两个页签。
@@ -23,16 +23,16 @@ import top.yukonga.miuix.kmp.icon.extended.Settings
  */
 enum class BottomBarDestination(
     @param:StringRes val label: Int,
-    val icon: ImageVector,
+    val icon: VariableSymbol,
 ) {
     /** 页签 0：应用目录（已加进列表的 APK + 它们的签名）。 */
-    Catalog(R.string.page_catalog, MiuixIcons.GridView),
+    Catalog(R.string.page_catalog, MiuixIcons.Symbol.GridView),
 
     /** 页签 1：设置。 */
-    Settings(R.string.page_settings, MiuixIcons.Settings),
+    Settings(R.string.page_settings, MiuixIcons.Symbol.Settings),
 
     /** 页签 2：关于（最右侧固定）。 */
-    About(R.string.page_about, MiuixIcons.Info),
+    About(R.string.page_about, MiuixIcons.Symbol.Info),
 }
 
 /** 底部导航占掉的高度，页面用它做内容底边距，避免最后一条被挡住。 */

@@ -16,7 +16,7 @@
 ## 2. 技术栈
 
 - Kotlin / Jetpack Compose（Compose Multiplatform runtime 1.12.x）
-- UI：Miuix 0.9.4（`miuix-ui` / `miuix-preference` / `miuix-icons` / `miuix-nav` / `miuix-blur`）
+- UI：Miuix 0.9.5-rc06（`miuix-ui` / `miuix-preference` / `miuix-icons-symbol` / `miuix-nav` / `miuix-blur` / `miuix-glass`）
 - Xposed API：libxposed API 102（`compileOnly`）
 - 构建：AGP 9.4.1、Gradle 9.8.x、JDK 21
 - 最低 Android：API 33；targetSdk 34
@@ -153,25 +153,23 @@ CI：`.github/workflows/ci.yml`（`assembleDebug` + `testDebugUnitTest`，需 `g
   `VersionedPackage` 重载、`hasSigningCertificate`、多行多签名
 - **上游键只读兼容**：认 `fakeSignature$$<包名>`，方便从 SignHook 迁移
 - **配置变更惰性合并刷新**：监听器只置脏标记，下一次查询才重建（避免一次推送重建 8+ 次）
-- OOBE：欢迎 / 基础操作 / 跳转行为 / 免责协议 / 完成页
+- OOBE：欢迎 / 语言 / 功能介绍 / 免责协议 / 环境检查 / 返回位置 / 完成页
 - 设置：应用详细页跳转、日志输出与语言、界面语言、OOBE 重放
 - 主页「选择 APK」改为右下角悬浮按钮，升级后提示一次
 - 日志支持中英双语（默认 English）
 
-已知问题（当前作为“特性”保留，后续仍可修）：
+页面导航
 
-- 页面切换逻辑仍有瑕疵：
-  - 主页模式选择应用后用 `replace` 进详情，**进入详情没有转场动画**
-  - 返回主页时不再闪列表/黑屏，但整体观感不完美
-- 主页绿色提示文案已改为「页面切换逻辑保留」，点开显示「懒得修了，当作特性保留了」
+- 选择应用后统一 push 详情页，列表模式保留选择页。
+- 主页模式等 LocalNavTransitionScope 报告转场停止且 relativeDepth 为零后，移除详情下方的选择页，重置 NavDisplay 的深度基准。
+- 选择列表按包名设置稳定 key，并通过 animateItem 淡出和补位。读取失败保留原条目。
+- 每页的顶栏各自录制 LayerBackdrop，防止相邻页面在转场期间覆盖彼此的内容。
 
 能力边界（**不是 bug，是架构决定的**，见第 10 节实测）：
 
 - 只覆盖 `PackageManager` 的 Java 调用链（`getPackageInfo*` / `hasSigningCertificate`）；
 - **不覆盖**宿主自己 `open` APK 文件、解析 v2/v3 签名块的校验 —— 那类需要上游 v4.0.x 的
   native 路径重定向（`libnativehook.so` + `liblsplt.so`）或自写 Zygisk 方案。
-
-后续若要彻底修复，建议把「主页 / 选择页 / 详情」三者收进同一个状态机，用一套 Miuix motion 驱动，而不是继续叠加 NavDisplay 路由。
 
 ## 8. 交接注意事项
 
@@ -305,5 +303,5 @@ getPackageInfo(String, PackageInfoFlags)
 3. 装 release/debug 时一律 `adb install -r`，不要卸载（debug 与 release 使用同一签名）
 4. 发版前先问用户是否要发、版本号用什么；发布流程见第 6 节
 5. 不要读取或提交 `keystore.properties` / `_keys/` 里的密钥内容
-6. 需要继续修页面切换时，优先考虑把主页/选择页/详情收进同一状态机，而不是继续叠 NavDisplay 路由
+6. 修改导航时运行 NavigatorTest，在模拟器上复测两种返回路径及快速返回。
 

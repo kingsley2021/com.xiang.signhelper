@@ -6,8 +6,8 @@ package com.xiang.signhelper.ui.effect
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 
 /**
  * The animated HyperOS-style light behind the About page, i.e. the effect KernelSU's About screen

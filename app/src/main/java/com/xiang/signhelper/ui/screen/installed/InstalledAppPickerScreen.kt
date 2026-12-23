@@ -1,6 +1,7 @@
 package com.xiang.signhelper.ui.screen.installed
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,40 +12,44 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.xiang.signhelper.R
 import com.xiang.signhelper.data.SignStore
 import com.xiang.signhelper.ui.component.AppRowCard
-import com.xiang.signhelper.ui.component.BlurredBar
 import com.xiang.signhelper.ui.component.LocalEnableBlur
-import com.xiang.signhelper.ui.component.LocalTopBarBlurBackdrop
 import com.xiang.signhelper.ui.component.MessageDialog
 import com.xiang.signhelper.ui.component.rememberAppIcon
 import com.xiang.signhelper.ui.component.rememberBlurBackdrop
 import com.xiang.signhelper.util.SignatureUtil
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.ListPopupDefaults
@@ -55,13 +60,15 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.MoreCircle
-import top.yukonga.miuix.kmp.icon.extended.Sort
+import top.yukonga.miuix.kmp.icon.symbol.Back
+import top.yukonga.miuix.kmp.icon.symbol.MoreCircle
+import top.yukonga.miuix.kmp.icon.symbol.Sort1
+import top.yukonga.miuix.kmp.nav.core.LocalNavTransitionScope
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 
@@ -84,19 +91,20 @@ private enum class AppSort { NAME, UPDATED }
 @Composable
 fun InstalledAppPickerScreen(
     onBack: () -> Unit,
-    onPick: (String) -> Unit,
+    onPick: suspend (String) -> Unit,
 ) {
     val context = LocalContext.current
 
     // 先读缓存：进程被杀后再次打开也能立刻看到列表。
     var apps by remember { mutableStateOf(SignatureUtil.loadInstalledAppsCache(context)) }
     var refreshing by remember { mutableStateOf(false) }
-    // 已选过的应用立即从列表里移除（本次选择流程全局生效）。
-    var pickedPackages by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var query by remember { mutableStateOf("") }
-    var scopeFilter by remember { mutableStateOf(AppScope.USER) }
-    var sort by remember { mutableStateOf(AppSort.UPDATED) }
-    var reversed by remember { mutableStateOf(false) }
+    val pickScope = rememberCoroutineScope()
+    var picking by remember { mutableStateOf<String?>(null) }
+    val search = rememberTextFieldState()
+    val query = search.text.toString()
+    var scopeFilter by rememberSaveable { mutableStateOf(AppScope.USER) }
+    var sort by rememberSaveable { mutableStateOf(AppSort.UPDATED) }
+    var reversed by rememberSaveable { mutableStateOf(false) }
     var showSortPopup by remember { mutableStateOf(false) }
     var showMorePopup by remember { mutableStateOf(false) }
 
@@ -149,8 +157,12 @@ fun InstalledAppPickerScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val transition = LocalNavTransitionScope.current
+    val settled by remember(transition) {
+        derivedStateOf { !transition.isRunning && transition.relativeDepth == 0f }
+    }
     val configured = SignStore.entries
-    val visibleApps = remember(apps, query, scopeFilter, sort, reversed, pickedPackages, configured) {
+    val visibleApps = remember(apps, query, scopeFilter, sort, reversed, configured) {
         val keyword = query.trim()
         val configuredPackages = configured.mapTo(HashSet()) { it.packageName }
         val filtered = apps.orEmpty().filter { app ->
@@ -160,7 +172,6 @@ fun InstalledAppPickerScreen(
                 AppScope.ALL -> true
             }
             scopeMatched &&
-                app.packageName !in pickedPackages &&
                 app.packageName !in configuredPackages && (
                 keyword.isEmpty() ||
                     app.label.contains(keyword, ignoreCase = true) ||
@@ -175,139 +186,133 @@ fun InstalledAppPickerScreen(
     }
 
     val enableBlur = LocalEnableBlur.current
-    val sharedBackdrop = LocalTopBarBlurBackdrop.current
-    val backdrop = sharedBackdrop ?: rememberBlurBackdrop(enableBlur)
-    val blurActive = enableBlur && backdrop != null
+    val backdrop = rememberBlurBackdrop(enableBlur)
     val scrollBehavior = MiuixScrollBehavior()
 
     Scaffold(
         topBar = {
-            BlurredBar(backdrop = backdrop, blurActive = enableBlur) {
-                TopAppBar(
-                    title = stringResource(R.string.installed_picker_title),
-                    scrollBehavior = scrollBehavior,
-                    color = if (blurActive) androidx.compose.ui.graphics.Color.Transparent else MiuixTheme.colorScheme.surface,
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = MiuixIcons.Back,
-                                contentDescription = stringResource(R.string.common_back),
-                                tint = MiuixTheme.colorScheme.onBackground,
-                            )
-                        }
-                    },
-                    actions = {
-                        Box {
-                            OverlayListPopup(
-                                show = showSortPopup,
-                                popupPositionProvider = ListPopupDefaults.dropdownPositionProvider(),
-                                alignment = PopupPositionProvider.Align.TopEnd,
-                                onDismissRequest = { showSortPopup = false },
-                                content = {
-                                    ListPopupColumn {
-                                        DropdownImpl(
-                                            text = stringResource(R.string.installed_filter_sort_name),
-                                            optionSize = 3,
-                                            isSelected = sort == AppSort.NAME,
-                                            index = 0,
-                                            onSelectedIndexChange = {
-                                                sort = AppSort.NAME
-                                                showSortPopup = false
-                                            },
-                                        )
-                                        DropdownImpl(
-                                            text = stringResource(R.string.installed_filter_sort_updated),
-                                            optionSize = 3,
-                                            isSelected = sort == AppSort.UPDATED,
-                                            index = 1,
-                                            onSelectedIndexChange = {
-                                                sort = AppSort.UPDATED
-                                                showSortPopup = false
-                                            },
-                                        )
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                                            thickness = 1.5.dp,
-                                        )
-                                        DropdownImpl(
-                                            text = stringResource(R.string.installed_filter_reverse),
-                                            optionSize = 3,
-                                            isSelected = reversed,
-                                            index = 2,
-                                            onSelectedIndexChange = {
-                                                reversed = !reversed
-                                                showSortPopup = false
-                                            },
-                                        )
-                                    }
-                                },
-                            )
-                            IconButton(
-                                onClick = { showSortPopup = true },
-                                holdDownState = showSortPopup,
-                            ) {
-                                Icon(
-                                    imageVector = MiuixIcons.Sort,
-                                    contentDescription = stringResource(R.string.catalog_menu_sort),
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
-
-                        Box {
-                            OverlayListPopup(
-                                show = showMorePopup,
-                                popupPositionProvider = ListPopupDefaults.dropdownPositionProvider(),
-                                alignment = PopupPositionProvider.Align.TopEnd,
-                                onDismissRequest = { showMorePopup = false },
-                                content = {
-                                    ListPopupColumn {
-                                        val scopes = listOf(
-                                            AppScope.USER to R.string.installed_filter_scope_user,
-                                            AppScope.SYSTEM to R.string.installed_filter_scope_system,
-                                            AppScope.ALL to R.string.installed_filter_scope_all,
-                                        )
-                                        scopes.forEachIndexed { index, (scopeOption, labelRes) ->
-                                            DropdownImpl(
-                                                text = stringResource(labelRes),
-                                                optionSize = scopes.size,
-                                                isSelected = scopeFilter == scopeOption,
-                                                index = index,
-                                                onSelectedIndexChange = {
-                                                    scopeFilter = scopeOption
-                                                    showMorePopup = false
-                                                },
-                                            )
-                                        }
-                                    }
-                                },
-                            )
-                            IconButton(
-                                onClick = { showMorePopup = true },
-                                holdDownState = showMorePopup,
-                            ) {
-                                Icon(
-                                    imageVector = MiuixIcons.MoreCircle,
-                                    contentDescription = stringResource(R.string.catalog_menu_more),
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
-                    },
-                    bottomContent = {
-                        TextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            label = stringResource(R.string.installed_picker_search),
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp)
-                                .padding(bottom = 8.dp),
+            GlassTopAppBar(
+                title = stringResource(R.string.installed_picker_title),
+                scrollBehavior = scrollBehavior,
+                backdrop = backdrop,
+                progressiveBlur = backdrop != null,
+                navigationIcon = {
+                    GlassIconButton(onClick = onBack) {
+                        Icon(
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
+                            contentDescription = stringResource(R.string.common_back),
+                            tint = MiuixTheme.colorScheme.onBackground,
                         )
-                    },
-                )
-            }
+                    }
+                },
+                actions = {
+                    Box {
+                        OverlayListPopup(
+                            show = showSortPopup,
+                            popupPositionProvider = ListPopupDefaults.dropdownPositionProvider(),
+                            alignment = PopupPositionProvider.Align.TopEnd,
+                            onDismissRequest = { showSortPopup = false },
+                            content = {
+                                ListPopupColumn {
+                                    DropdownImpl(
+                                        text = stringResource(R.string.installed_filter_sort_name),
+                                        optionSize = 3,
+                                        isSelected = sort == AppSort.NAME,
+                                        index = 0,
+                                        onSelectedIndexChange = {
+                                            sort = AppSort.NAME
+                                            showSortPopup = false
+                                        },
+                                    )
+                                    DropdownImpl(
+                                        text = stringResource(R.string.installed_filter_sort_updated),
+                                        optionSize = 3,
+                                        isSelected = sort == AppSort.UPDATED,
+                                        index = 1,
+                                        onSelectedIndexChange = {
+                                            sort = AppSort.UPDATED
+                                            showSortPopup = false
+                                        },
+                                    )
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                                        thickness = 1.5.dp,
+                                    )
+                                    DropdownImpl(
+                                        text = stringResource(R.string.installed_filter_reverse),
+                                        optionSize = 3,
+                                        isSelected = reversed,
+                                        index = 2,
+                                        onSelectedIndexChange = {
+                                            reversed = !reversed
+                                            showSortPopup = false
+                                        },
+                                    )
+                                }
+                            },
+                        )
+                        GlassIconButton(
+                            onClick = { showSortPopup = true },
+                        ) {
+                            Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Sort1),
+                                contentDescription = stringResource(R.string.catalog_menu_sort),
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+
+                    Box {
+                        OverlayListPopup(
+                            show = showMorePopup,
+                            popupPositionProvider = ListPopupDefaults.dropdownPositionProvider(),
+                            alignment = PopupPositionProvider.Align.TopEnd,
+                            onDismissRequest = { showMorePopup = false },
+                            content = {
+                                ListPopupColumn {
+                                    val scopes = listOf(
+                                        AppScope.USER to R.string.installed_filter_scope_user,
+                                        AppScope.SYSTEM to R.string.installed_filter_scope_system,
+                                        AppScope.ALL to R.string.installed_filter_scope_all,
+                                    )
+                                    scopes.forEachIndexed { index, (scopeOption, labelRes) ->
+                                        DropdownImpl(
+                                            text = stringResource(labelRes),
+                                            optionSize = scopes.size,
+                                            isSelected = scopeFilter == scopeOption,
+                                            index = index,
+                                            onSelectedIndexChange = {
+                                                scopeFilter = scopeOption
+                                                showMorePopup = false
+                                            },
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                        GlassIconButton(
+                            onClick = { showMorePopup = true },
+                        ) {
+                            Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.MoreCircle),
+                                contentDescription = stringResource(R.string.catalog_menu_more),
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                },
+                bottomContent = {
+                    TextField(
+                        state = search,
+                        label = stringResource(R.string.installed_picker_search),
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                            .padding(bottom = 8.dp),
+                    )
+                },
+            )
         },
     ) { innerPadding ->
         PullToRefresh(
@@ -343,11 +348,8 @@ fun InstalledAppPickerScreen(
                     }
                 }
 
-                visibleApps.isEmpty() -> {
-                    CenteredHint(stringResource(R.string.installed_picker_empty))
-                }
-
                 else -> {
+                    if (settled && visibleApps.isEmpty()) CenteredHint(stringResource(R.string.installed_picker_empty))
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
@@ -380,12 +382,25 @@ fun InstalledAppPickerScreen(
                         }
                         items(visibleApps, key = { it.packageName }) { app ->
                             AppRowCard(
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = tween(160),
+                                    placementSpec = tween(260),
+                                    fadeOutSpec = tween(200),
+                                ),
                                 title = app.label,
                                 summary = app.packageName,
                                 icon = rememberAppIcon(app.packageName),
                                 onClick = {
-                                    pickedPackages = pickedPackages + app.packageName
-                                    onPick(app.packageName)
+                                    if (picking == null && settled) {
+                                        picking = app.packageName
+                                        pickScope.launch {
+                                            try {
+                                                onPick(app.packageName)
+                                            } finally {
+                                                picking = null
+                                            }
+                                        }
+                                    }
                                 },
                             )
                         }

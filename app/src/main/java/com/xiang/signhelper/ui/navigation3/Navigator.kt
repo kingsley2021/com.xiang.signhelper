@@ -1,7 +1,10 @@
 package com.xiang.signhelper.ui.navigation3
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import top.yukonga.miuix.kmp.nav.core.NavBackStack
 import top.yukonga.miuix.kmp.nav.core.NavKey
@@ -25,16 +28,33 @@ class Navigator(val backStack: NavBackStack) {
         if (key !in backStack) backStack.add(key)
     }
 
-    fun replace(key: NavKey) {
-        if (backStack.isNotEmpty()) {
-            backStack[backStack.lastIndex] = key
-        } else {
-            backStack.add(key)
+    // Miuix 按栈深度驱动转场。移除中间项后重建深度基准，避免误播一次 pop。
+    var displayGeneration by mutableIntStateOf(0)
+        private set
+
+    private var pendingHomeDetail: NavKey? = null
+
+    fun openFromPicker(detail: NavKey, returnHome: Boolean) {
+        if (current() != Route.InstalledPicker) return
+        pendingHomeDetail = detail.takeIf { returnHome }
+        push(detail)
+    }
+
+    fun finishEntrance(detail: NavKey) {
+        if (detail != pendingHomeDetail || current() != detail) return
+        val previous = backStack.lastIndex - 1
+        if (previous > 0 && backStack[previous] == Route.InstalledPicker) {
+            pendingHomeDetail = null
+            backStack.removeAt(previous)
+            displayGeneration++
         }
     }
 
     fun pop() {
+        val skipPicker = pendingHomeDetail != null && current() == pendingHomeDetail
+        pendingHomeDetail = null
         if (backStack.size > 1) backStack.removeLastOrNull()
+        if (skipPicker && current() == Route.InstalledPicker) backStack.removeLastOrNull()
     }
 
     /** 一直弹到满足条件的那个 key 成为栈顶（至少保留一个）。 */

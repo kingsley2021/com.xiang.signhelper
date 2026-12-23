@@ -115,9 +115,22 @@
     <string name="settings_pick_target">应用详细页跳转</string>
     <string name="settings_pick_target_detail">主页</string>
     <string name="settings_pick_target_list">应用列表</string>
-    <string name="settings_pick_detail_summary">控制返回时应用需执行的行为</string>
+    <string name="settings_pick_detail_summary">选择从应用详情返回时显示的页面</string>
     <string name="settings_developer">开发者设置</string>
-    <string name="settings_replay_oobe">OOBE</string>
+    <string name="settings_replay_oobe">重新查看引导</string>
+    <string name="setup_language">设置语言</string>
+    <string name="setup_intro">认识签名助手</string>
+    <string name="setup_search">查找应用</string>
+    <string name="setup_consent">我已阅读并同意以上内容</string>
+    <string name="setup_system">系统版本</string>
+    <string name="setup_device">设备型号</string>
+    <string name="setup_framework">框架服务</string>
+    <string name="setup_continue">继续</string>
+    <string name="oobe_environment">环境检查</string>
+    <string name="oobe_home_note">从详情返回主页，查看已添加的应用。</string>
+    <string name="oobe_list_note">从详情返回选择列表，继续添加其他应用。</string>
+    <string name="oobe_connected">框架服务已连接</string>
+    <string name="oobe_disconnected">框架服务未连接，可继续设置</string>
     <string name="oobe_welcome_title">欢迎使用签名助手</string>
     <string name="oobe_welcome_body">签名助手可以在被 hook 的应用读取其他应用签名时，把签名替换成你设置的伪造签名。\n\n它只处理 PackageManager 返回的 PackageInfo.signatures，用于绕过简单的签名校验。</string>
     <string name="oobe_basics_title">基础操作</string>
@@ -128,7 +141,7 @@
     <string name="oobe_disclaimer_title">免责协议</string>
     <string name="oobe_disclaimer_body">本模块仅供学习与技术研究使用，请在遵守当地法律法规的前提下使用。\n使用本模块造成的任何后果由使用者自行承担，包括但不限于应用数据损坏、账号异常、系统不稳定等。\n作者不对因使用本模块产生的任何直接或间接损失负责。\n继续即表示你已理解并同意以上内容。</string>
     <string name="oobe_agree">同意并继续</string>
-    <string name="oobe_confirm">确认</string>
+    <string name="oobe_confirm">开始使用</string>
     <string name="oobe_back">返回</string>
     <string name="oobe_success_title">基础设置已完成</string>
     <string name="oobe_next">下一步</string>
@@ -146,9 +159,7 @@
     <string name="settings_language_system">跟随系统</string>
     <string name="settings_language_zh">中文</string>
     <string name="settings_language_en">English</string>
-    <string name="catalog_known_bugs">页面切换依然懒得修</string>
     <string name="catalog_known_bugs_title">提示</string>
-    <string name="catalog_known_bugs_dialog">如果有谁能帮忙修一下那真是太好了（</string>
     <string name="common_got_it">知道了</string>
     <string name="catalog_fab_hint">「选择 APK」已移到右下角悬浮按钮，点击 + 即可选择 APK</string>
 </resources>

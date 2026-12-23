@@ -8,10 +8,9 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -43,9 +42,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.onSizeChanged
@@ -69,25 +72,11 @@ import com.xiang.signhelper.ui.component.LocalEnableBlur
 import com.xiang.signhelper.ui.liquid.DampedDragAnimation
 import com.xiang.signhelper.ui.liquid.InnerShadow
 import com.xiang.signhelper.ui.liquid.InteractiveHighlight
-import com.xiang.signhelper.ui.liquid.isInDarkTheme
 import com.xiang.signhelper.ui.liquid.innerShadow
+import com.xiang.signhelper.ui.liquid.isInDarkTheme
 import com.xiang.signhelper.ui.liquid.lens
 import com.xiang.signhelper.ui.liquid.rememberCombinedBackdrop
 import com.xiang.signhelper.ui.liquid.vibrancy
-import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.blur
-import top.yukonga.miuix.kmp.blur.drawBackdrop
-import top.yukonga.miuix.kmp.blur.highlight.BloomStroke
-import top.yukonga.miuix.kmp.blur.highlight.Highlight
-import top.yukonga.miuix.kmp.blur.highlight.LightPosition
-import top.yukonga.miuix.kmp.blur.highlight.LightSource
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.blur.sensor.rememberDeviceTilt
-import top.yukonga.miuix.kmp.theme.LocalContentColor
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -95,6 +84,17 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.sin
+import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.blur
+import top.yukonga.miuix.kmp.blur.drawBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.material.sensor.rememberDeviceTilt
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.theme.LocalContentColor
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 液态玻璃浮动底栏（iOS 26 / HyperOS 那种"玻璃胶囊"）。
@@ -117,7 +117,7 @@ import kotlin.math.sin
  * | 效果 | 靠什么 |
  * |---|---|
  * | 玻璃本体 | `drawBackdrop { vibrancy(); blur(); lens() }` 实时折射身后内容 |
- * | 边缘高光 | `Highlight(BloomStroke(...))`，双光源 + 随重力方向转动 |
+ * | 边缘高光 | `渐变描边`，双光源 + 随重力方向转动 |
  * | 选中胶囊 | 第二层 `drawBackdrop` + `layerBackdrop(tabsBackdrop)` 单独采样 |
  * | 按压反馈 | `DampedDragAnimation`（拖拽/惯性）+ `InteractiveHighlight`（触点高光） |
  *
@@ -183,6 +183,8 @@ fun FloatingBottomBar(
             .coerceIn(0, tabsCount - 1)
     }
 
+    // 手势结束可能早于 Animatable 的首帧，命中位置必须同步保存。
+    val touchX = remember { mutableFloatStateOf(0f) }
     val dampedDrag = remember(animationScope, tabsCount, density, isLtr) {
         DampedDragAnimation(
             animationScope = animationScope,
@@ -193,10 +195,11 @@ fun FloatingBottomBar(
             pressedScale = 74f / 54f,
             canDrag = { position -> position.x in 0f..totalWidthPx },
             onDragStarted = { position ->
+                touchX.floatValue = position.x
                 updateValue(indexAt(position.x).toFloat())
             },
             onDragStopped = {
-                val targetIndex = targetValue.roundToInt().coerceIn(0, tabsCount - 1)
+                val targetIndex = indexAt(touchX.floatValue)
                 if (currentIndex != targetIndex) {
                     currentIndex = targetIndex
                     onItemClickUpdated(targetIndex)
@@ -214,8 +217,10 @@ fun FloatingBottomBar(
             },
             onDrag = { _, dragAmount ->
                 if (tabWidthPx > 0f && dragAmount.x != 0f) {
+                    touchX.floatValue += dragAmount.x
+                    val logicalX = if (isLtr) touchX.floatValue else totalWidthPx - touchX.floatValue
                     updateValue(
-                        (targetValue + dragAmount.x / tabWidthPx * if (isLtr) 1f else -1f)
+                        ((logicalX - with(density) { 4.dp.toPx() }) / tabWidthPx - 0.5f)
                             .coerceIn(0f, (tabsCount - 1).toFloat()),
                     )
                     animationScope.launch {
@@ -259,8 +264,7 @@ fun FloatingBottomBar(
     }
 
     // 只在绘制期读 .value，不要在组合期读（传感器 50Hz）
-    val baseHighlight = rememberGravityRotatedHighlight(iosIndicatorSpecular, extraDegrees = -45f)
-    val pillHighlight = rememberGravityRotatedHighlight(iosIndicatorSpecular, extraDegrees = 90f)
+    val gravity = if (isBlurActive) rememberQuantizedGravityAngle() else null
 
     val combinedBackdrop = backdrop?.let { rememberCombinedBackdrop(it, tabsBackdrop) }
 
@@ -281,17 +285,14 @@ fun FloatingBottomBar(
                         }
                     }
                     .focusable()
-                    // 用固定最小宽度撑开，而不是 weight(1f) ——
-                    // weight 会要求父级把剩余空间均分，也就是必须有"剩余空间"，
-                    // 那正是胶囊被拉满的原因。宽度交给内容自己决定。
-                    .defaultMinSize(minWidth = TAB_MIN_WIDTH)
+                    .width(TAB_MIN_WIDTH)
                     .fillMaxHeight(),
                 verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Icon(
                     modifier = Modifier.size(24.dp),
-                    imageVector = destination.icon,
+                    painter = rememberSymbolPainter(destination.icon),
                     // 图标是装饰性的：下面紧挨的文字已经说明了这是哪一项，
                     // 再给 contentDescription 会让读屏念两遍
                     contentDescription = null,
@@ -345,8 +346,8 @@ fun FloatingBottomBar(
                             ),
                         )
                         .then(
-                            if (isBlurActive && backdrop != null) {
-                                Modifier.drawBackdrop(
+                            if (isBlurActive) {
+                                Modifier.rimLight(gravity) { 0.75f }.drawBackdrop(
                                     backdrop = backdrop,
                                     shape = { pillShape },
                                     effects = {
@@ -360,7 +361,6 @@ fun FloatingBottomBar(
                                             refractionAmount = 24.dp.toPx(),
                                         )
                                     },
-                                    highlight = { baseHighlight.value.copy(alpha = 0.75f) },
                                     layerBlock = {
                                         val w = size.width.coerceAtLeast(1f)
                                         val s = lerp(1f, 1f + 16.dp.toPx() / w, dampedDrag.pressProgress)
@@ -391,7 +391,7 @@ fun FloatingBottomBar(
             }
 
             // 第二层同形但完全透明的行：录进 tabsBackdrop，供选中胶囊单独采样
-            if (isBlurActive && backdrop != null) {
+            if (isBlurActive) {
                 CompositionLocalProvider(LocalContentColor provides accentColor) {
                     Row(
                         modifier = Modifier
@@ -433,6 +433,7 @@ fun FloatingBottomBar(
                                 translationX = if (isLtr) progressOffset + panelOffset
                                 else -progressOffset + panelOffset
                             }
+                            .rimLight(gravity) { dampedDrag.pressProgress }
                             .drawBackdrop(
                                 backdrop = combinedBackdrop,
                                 shape = { pillShape },
@@ -445,7 +446,6 @@ fun FloatingBottomBar(
                                         chromaticAberration = 0.5f,
                                     )
                                 },
-                                highlight = { pillHighlight.value.copy(alpha = dampedDrag.pressProgress) },
                                 layerBlock = {
                                     scaleX = dampedDrag.scaleX
                                     scaleY = dampedDrag.scaleY
@@ -511,34 +511,9 @@ fun FloatingBottomBar(
     }
 }
 
-/** 玻璃边缘高光的基准样式（会按重力方向转动，见 [rememberGravityRotatedHighlight]）。 */
-private val iosIndicatorSpecular: Highlight = Highlight(
-    width = 1.dp,
-    alpha = 1f,
-    style = BloomStroke(
-        color = Color.White.copy(alpha = 0.12f),
-        innerBlurRadius = 2.0.dp,
-        primaryLight = LightSource(
-            position = LightPosition(0.5f, -0.3f, -0.05f),
-            color = Color.White,
-            intensity = 1f,
-        ),
-        secondaryLight = LightSource(
-            position = LightPosition(0.5f, 0.8f, -0.5f),
-            color = Color.White,
-            intensity = 0.4f,
-        ),
-        dualPeak = true,
-    ),
-)
-
-// 与 Miuix 的 HighlightStyle.kt 里 LIGHT_REF 保持一致
-/** 单个页签的最小宽度，保证文字不被挤压、且四个页签整体宽度稳定。 */
 private val TAB_MIN_WIDTH = 76.dp
 
 
-private const val LIGHT_REF_X = 0.5f
-private const val LIGHT_REF_Y = 0.7f
 
 /** |g_xy| > 0.1 才算有明确的倾斜方向（约 6°）。 */
 private const val GRAVITY_DIR_THRESHOLD_SQ = 0.01f
@@ -572,34 +547,18 @@ private fun rememberQuantizedGravityAngle(): State<Float> {
     }
 }
 
-/**
- * 把 [base] 的高光转到"重力方向 + [extraDegrees]"。
- *
- * 只在绘制期读 `.value`（见 [rememberQuantizedGravityAngle]）；
- * 旋转后的副本会被缓存，只有角度跨过量化步长时才重新分配。
- */
-@Composable
-private fun rememberGravityRotatedHighlight(
-    base: Highlight,
-    extraDegrees: Float,
-): State<Highlight> {
-    val gravityAngle = rememberQuantizedGravityAngle()
-    return remember(gravityAngle, base, extraDegrees) {
-        derivedStateOf {
-            val baseStyle = base.style as BloomStroke
-            val basePrimary = baseStyle.primaryLight
-            val rad = gravityAngle.value + (extraDegrees * PI / 180.0).toFloat()
-            base.copy(
-                style = baseStyle.copy(
-                    primaryLight = basePrimary.copy(
-                        position = LightPosition(
-                            x = LIGHT_REF_X + cos(rad),
-                            y = LIGHT_REF_Y + sin(rad),
-                            z = basePrimary.position.z,
-                        ),
-                    ),
-                ),
-            )
-        }
+private fun Modifier.rimLight(angle: State<Float>?, strength: () -> Float) = drawWithContent {
+    drawContent()
+    val alpha = strength().coerceIn(0f, 1f)
+    if (angle != null && alpha > 0f && size.minDimension > 0f) {
+        val direction = angle.value
+        val radius = size.height / 2f
+        val delta = Offset(cos(direction), sin(direction)) * radius
+        val light = Color.White.copy(alpha = 0.55f * alpha)
+        drawRoundRect(
+            brush = Brush.linearGradient(listOf(light, Color.Transparent, light), center - delta, center + delta),
+            cornerRadius = CornerRadius(radius),
+            style = Stroke(1.dp.toPx()),
+        )
     }
 }

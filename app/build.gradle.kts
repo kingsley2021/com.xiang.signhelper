@@ -44,12 +44,12 @@ val releaseStoreFilePath = signingValue("storeFile", "KEYSTORE_PATH")
 
 android {
     namespace = "com.xiang.signhelper"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
         applicationId = "io.github.xiangfa_test.signhelper"
-        // Miuix 0.9.4 / miuix-blur 要求 minSdk 33。
+        // Miuix 0.9.5-rc06 / miuix-blur 要求 minSdk 33。
         minSdk = 33
         targetSdk = 34
         versionCode = appVersionCode
@@ -152,11 +152,13 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
 
     // Miuix（澎湃 OS / MIUI 设计体系）
-    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.4")
-    implementation("top.yukonga.miuix.kmp:miuix-preference-android:0.9.4")
-    implementation("top.yukonga.miuix.kmp:miuix-icons-android:0.9.4")
-    implementation("top.yukonga.miuix.kmp:miuix-nav-android:0.9.4")
-    implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.4")
+    val miuixVersion = "0.9.5-rc06"
+    implementation("top.yukonga.miuix.kmp:miuix-ui-android:$miuixVersion")
+    implementation("top.yukonga.miuix.kmp:miuix-preference-android:$miuixVersion")
+    implementation("top.yukonga.miuix.kmp:miuix-icons-symbol-android:$miuixVersion")
+    implementation("top.yukonga.miuix.kmp:miuix-nav-android:$miuixVersion")
+    implementation("top.yukonga.miuix.kmp:miuix-blur-android:$miuixVersion")
+    implementation("top.yukonga.miuix.kmp:miuix-glass-android:$miuixVersion")
 
     implementation("androidx.core:core-ktx:1.17.0")
 

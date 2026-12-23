@@ -96,6 +96,7 @@ object Config {
                     }
                         .getOrNull() ?: return
                     remoteWritable = prefs
+                    connectionState.value = true
                     LogX.i(
                         "已接上框架的可写远程 preferences（group=$GROUP），开始同步本地配置",
                         "Connected to framework writable remote preferences (group=$GROUP); syncing local config",
@@ -105,6 +106,7 @@ object Config {
 
                 override fun onServiceDied(service: XposedService) {
                     remoteWritable = null
+                    connectionState.value = false
                     LogX.w(
                 "框架服务断开，暂停远程写入（本地仍然写）",
                 "Framework service disconnected; remote writes paused (local writes continue)",
@@ -252,6 +254,9 @@ object Config {
     }
 
     /** OOBE 是否已经走完。 */
+    private val connectionState = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val frameworkConnected: kotlinx.coroutines.flow.StateFlow<Boolean> get() = connectionState
+
     fun isOobeDone(): Boolean = getString(Key.OOBE_DONE) == "1"
 
     fun setOobeDone(done: Boolean) {

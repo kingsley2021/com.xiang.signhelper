@@ -110,9 +110,22 @@
     <string name="settings_pick_target">Detail page navigation</string>
     <string name="settings_pick_target_detail">Home</string>
     <string name="settings_pick_target_list">App list</string>
-    <string name="settings_pick_detail_summary">Controls what the app does when returning</string>
+    <string name="settings_pick_detail_summary">Choose where to go after viewing app details</string>
     <string name="settings_developer">Developer</string>
-    <string name="settings_replay_oobe">OOBE</string>
+    <string name="settings_replay_oobe">Replay setup</string>
+    <string name="setup_language">Language</string>
+    <string name="setup_intro">Meet SignHelper</string>
+    <string name="setup_search">Find apps</string>
+    <string name="setup_consent">I have read and agree to the terms above</string>
+    <string name="setup_system">System version</string>
+    <string name="setup_device">Device model</string>
+    <string name="setup_framework">Framework service</string>
+    <string name="setup_continue">Continue</string>
+    <string name="oobe_environment">Environment check</string>
+    <string name="oobe_home_note">Return to Home to see the apps you added.</string>
+    <string name="oobe_list_note">Return to the picker to add another app.</string>
+    <string name="oobe_connected">Framework service connected</string>
+    <string name="oobe_disconnected">Framework service disconnected. You can continue setup.</string>
     <string name="oobe_welcome_title">Welcome to SignHelper</string>
     <string name="oobe_welcome_body">When a hooked app reads another app signature through PackageManager, SignHelper replaces it with a forged signature you configured.\n\nIt only patches PackageInfo.signatures, for simple signature checks.</string>
     <string name="oobe_basics_title">Basics</string>
@@ -122,8 +135,8 @@
     <string name="oobe_pick_list">App list</string>
     <string name="oobe_disclaimer_title">Disclaimer</string>
     <string name="oobe_disclaimer_body">This module is for learning and research only. Use it only where permitted by local law.\nYou are responsible for any consequences, including data damage, account issues or system instability.\nThe author is not liable for any direct or indirect loss caused by using this module.\nContinuing means you understand and accept the above.</string>
-    <string name="oobe_agree">Agree and continue</string>
-    <string name="oobe_confirm">Confirm</string>
+    <string name="oobe_agree">I agree</string>
+    <string name="oobe_confirm">Get started</string>
     <string name="oobe_back">Back</string>
     <string name="oobe_success_title">Setup complete</string>
     <string name="oobe_next">Next</string>
@@ -141,9 +154,7 @@
     <string name="settings_language_system">System</string>
     <string name="settings_language_zh">中文</string>
     <string name="settings_language_en">English</string>
-    <string name="catalog_known_bugs">Page transitions still not fixed</string>
     <string name="catalog_known_bugs_title">Note</string>
-    <string name="catalog_known_bugs_dialog">If anyone could fix it, that would be great (</string>
     <string name="common_got_it">Got it</string>
     <string name="catalog_fab_hint">"Select APK" has moved to the floating + button at the bottom right</string>
 </resources>

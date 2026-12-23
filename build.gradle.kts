@@ -2,7 +2,7 @@
 
 buildscript {
     dependencies {
-        // AGP 9 自带 Kotlin 支持；Miuix 0.9.4 用 Kotlin 2.4.x 编译，
+        // AGP 9 自带 Kotlin 支持；Miuix 0.9.5-rc06 用 Kotlin 2.4.x 编译，
         // 消费方必须抬到同一代 KGP 才能内联它的代码。
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21")
     }

@@ -1,5 +1,12 @@
 package com.xiang.signhelper.ui.screen.settings
 
+import com.xiang.signhelper.ui.component.PreferenceSymbol
+import top.yukonga.miuix.kmp.icon.symbol.Security1
+import top.yukonga.miuix.kmp.icon.symbol.AppSettings
+import top.yukonga.miuix.kmp.icon.symbol.Log1
+import top.yukonga.miuix.kmp.icon.symbol.Translate
+import top.yukonga.miuix.kmp.icon.symbol.WorldClock
+import top.yukonga.miuix.kmp.icon.symbol.Rocket
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -32,11 +39,12 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Info
+import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -54,20 +62,6 @@ fun SettingsScreen(
     var logLevel by remember { mutableStateOf(Config.logLevel()) }
     var logLang by remember { mutableStateOf(Config.logLanguage()) }
     var appLang by remember { mutableStateOf(Config.appLanguage()) }
-
-    fun applyAppLanguage(tag: String) {
-        appLang = tag
-        Config.setAppLanguage(tag)
-        runCatching {
-            val lm = context.getSystemService(android.app.LocaleManager::class.java)
-            lm.applicationLocales = if (tag == "system") {
-                android.os.LocaleList.getEmptyLocaleList()
-            } else {
-                android.os.LocaleList.forLanguageTags(tag)
-            }
-        }
-        (context as? android.app.Activity)?.recreate()
-    }
 
     PageScaffold(
         titleRes = R.string.page_settings,
@@ -92,12 +86,13 @@ fun SettingsScreen(
                             enhancedHook = enabled
                             Config.setEnhancedHook(enabled)
                         },
+                        startAction = { PreferenceSymbol(MiuixIcons.Symbol.Security1) },
                         title = stringResource(R.string.settings_enhanced_mode),
                         summary = stringResource(R.string.settings_enhanced_mode_summary),
                         endActions = {
                             IconButton(onClick = { showEnhancedDetail = true }) {
                                 Icon(
-                                    imageVector = MiuixIcons.Info,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Info),
                                     contentDescription = stringResource(R.string.settings_enhanced_mode_detail_title),
                                     tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
                                 )
@@ -105,6 +100,7 @@ fun SettingsScreen(
                         },
                     )
                     OverlayDropdownPreference(
+                        startAction = { PreferenceSymbol(MiuixIcons.Symbol.AppSettings) },
                         title = stringResource(R.string.settings_pick_target),
                         summary = stringResource(R.string.settings_pick_detail_summary),
                         items = listOf(
@@ -124,6 +120,7 @@ fun SettingsScreen(
             item {
                 Card(modifier = Modifier.cardPadding()) {
                     OverlayDropdownPreference(
+                        startAction = { PreferenceSymbol(MiuixIcons.Symbol.Log1) },
                         title = stringResource(R.string.settings_log_output),
                         items = listOf(
                             stringResource(R.string.settings_log_off),
@@ -137,6 +134,7 @@ fun SettingsScreen(
                         },
                     )
                     OverlayDropdownPreference(
+                        startAction = { PreferenceSymbol(MiuixIcons.Symbol.Translate) },
                         title = stringResource(R.string.settings_log_lang),
                         items = listOf(
                             stringResource(R.string.settings_log_lang_en),
@@ -155,6 +153,7 @@ fun SettingsScreen(
             item {
                 Card(modifier = Modifier.cardPadding()) {
                     OverlayDropdownPreference(
+                        startAction = { PreferenceSymbol(MiuixIcons.Symbol.WorldClock) },
                         title = stringResource(R.string.settings_language),
                         items = listOf(
                             stringResource(R.string.settings_language_system),
@@ -167,13 +166,12 @@ fun SettingsScreen(
                             else -> 0
                         },
                         onSelectedIndexChange = { index ->
-                            applyAppLanguage(
-                                when (index) {
-                                    1 -> "zh-CN"
-                                    2 -> "en"
-                                    else -> "system"
-                                },
-                            )
+                            appLang = when (index) {
+                                1 -> "zh-CN"
+                                2 -> "en"
+                                else -> "system"
+                            }
+                            applyUiLanguage(context, appLang)
                         },
                     )
                 }
@@ -183,6 +181,7 @@ fun SettingsScreen(
             item {
                 Card(modifier = Modifier.cardPadding()) {
                     ArrowPreference(
+                        startAction = { PreferenceSymbol(MiuixIcons.Symbol.Rocket) },
                         title = stringResource(R.string.settings_replay_oobe),
                         onClick = {
                             Config.setOobeDone(false)
@@ -238,4 +237,11 @@ private fun EnhancedModeDialog(
             )
         }
     }
+}
+
+internal fun applyUiLanguage(context: android.content.Context, tag: String) {
+    val locales = if (tag == "system") android.os.LocaleList.getEmptyLocaleList()
+        else android.os.LocaleList.forLanguageTags(tag)
+    Config.setAppLanguage(tag)
+    context.getSystemService(android.app.LocaleManager::class.java).applicationLocales = locales
 }

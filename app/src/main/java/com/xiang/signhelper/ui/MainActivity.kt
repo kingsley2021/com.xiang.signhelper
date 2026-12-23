@@ -3,37 +3,35 @@ package com.xiang.signhelper.ui
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.lifecycle.lifecycleScope
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import com.xiang.signhelper.config.Config
 import com.xiang.signhelper.data.SignEntry
-import com.xiang.signhelper.util.SignatureUtil
 import com.xiang.signhelper.data.SignStore
 import com.xiang.signhelper.ui.navigation3.LocalNavigator
 import com.xiang.signhelper.ui.navigation3.Route
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import com.xiang.signhelper.ui.navigation3.rememberNavigator
 import com.xiang.signhelper.ui.screen.detail.EntryDetailScreen
 import com.xiang.signhelper.ui.screen.detail.MultiSignerDetailScreen
 import com.xiang.signhelper.ui.screen.installed.InstalledAppPickerScreen
 import com.xiang.signhelper.ui.screen.main.MainScreen
 import com.xiang.signhelper.ui.theme.AppTheme
+import com.xiang.signhelper.util.SignatureUtil
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.nav.core.LocalNavTransitionScope
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
@@ -78,9 +76,6 @@ class MainActivity : ComponentActivity() {
 
             val navigator = rememberNavigator(Route.Main)
 
-            // 二级页选中的应用先存这里：选完 pop 回主页，再交给应用目录读签名/入库。
-            var pendingInstalledPackage by remember { mutableStateOf<String?>(null) }
-
             // Miuix 的转场预设不带"可返回方向"，侧滑返回要按页注册（RTL 镜像）。
             val swipeDismiss = if (LocalLayoutDirection.current == LayoutDirection.Rtl) {
                 NavSwipeDirection.RightToLeft
@@ -91,52 +86,54 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalNavigator provides navigator) {
                 AppTheme {
                     Scaffold { _ ->
-                        NavDisplay(
-                            backStack = navigator.backStack,
-                            // 圆角裁剪半径跟随设备（折叠屏/平板取系统值）
-                            effects = NavDisplayEffects(
-                                cornerClipRadius = rememberNavSystemCornerRadius(),
-                            ),
-                            onBack = { navigator.pop() },
-                        ) {
-                            // 容器页是栈底，不做侧滑返回
-                            entry<Route.Main>(swipeDismiss = null) {
-                                MainScreen(
-                                    pendingInstalledPackage = pendingInstalledPackage,
-                                    onPendingInstalledConsumed = { pendingInstalledPackage = null },
-                                    onOpenInstalledPicker = { navigator.push(Route.InstalledPicker) },
-                                )
-                            }
-                            entry<Route.InstalledPicker>(swipeDismiss = swipeDismiss) {
-                                InstalledAppPickerScreen(
-                                    onBack = { navigator.pop() },
-                                    onPick = { packageName ->
-                                        // 先入库再 push：详情页打开时条目必须已经存在。
-                                        // 选择页保留在栈里，返回时才能直接回到列表。
-                                        lifecycleScope.launch {
+                        key(navigator.displayGeneration) {
+                            NavDisplay(
+                                backStack = navigator.backStack,
+                                // 圆角裁剪半径跟随设备（折叠屏/平板取系统值）
+                                effects = NavDisplayEffects(
+                                    cornerClipRadius = rememberNavSystemCornerRadius(),
+                                ),
+                                onBack = { navigator.pop() },
+                            ) {
+                                // 容器页是栈底，不做侧滑返回
+                                entry<Route.Main>(swipeDismiss = null) {
+                                    MainScreen(
+                                        onOpenInstalledPicker = { navigator.push(Route.InstalledPicker) },
+                                    )
+                                }
+                                entry<Route.InstalledPicker>(swipeDismiss = swipeDismiss) {
+                                    InstalledAppPickerScreen(
+                                        onBack = { if (navigator.current() == Route.InstalledPicker) navigator.pop() },
+                                        onPick = pick@{ packageName ->
                                             val meta = withContext(Dispatchers.IO) {
                                                 runCatching {
                                                     SignatureUtil.readInstalledApp(this@MainActivity, packageName)
                                                 }.getOrNull()
                                             }
-                                            if (meta != null) {
-                                                val existing = SignStore.entries.firstOrNull {
-                                                    it.packageName == meta.packageName
-                                                }
-                                                SignStore.add(
-                                                    existing?.copy(
-                                                        apkName = meta.apkName,
-                                                        originalSignature = meta.signatureHex,
-                                                    ) ?: SignEntry(
-                                                        packageName = meta.packageName,
-                                                        apkName = meta.apkName,
-                                                        originalSignature = meta.signatureHex,
-                                                        forgedSignature = "",
-                                                        isForged = false,
-                                                    ),
-                                                )
+                                            if (navigator.current() != Route.InstalledPicker) return@pick
+                                            if (meta == null) {
+                                                android.widget.Toast.makeText(
+                                                    this@MainActivity,
+                                                    com.xiang.signhelper.R.string.catalog_pick_installed_failed,
+                                                    android.widget.Toast.LENGTH_SHORT,
+                                                ).show()
+                                                return@pick
                                             }
-                                            pendingInstalledPackage = packageName
+                                            val existing = SignStore.entries.firstOrNull {
+                                                it.packageName == meta.packageName
+                                            }
+                                            SignStore.add(
+                                                existing?.copy(
+                                                    apkName = meta.apkName,
+                                                    originalSignature = meta.signatureHex,
+                                                ) ?: SignEntry(
+                                                    packageName = meta.packageName,
+                                                    apkName = meta.apkName,
+                                                    originalSignature = meta.signatureHex,
+                                                    forgedSignature = "",
+                                                    isForged = false,
+                                                ),
+                                            )
                                             // 多签名应用走专属页；入库后再判断，条目一定存在。
                                             val multi = SignStore.entries
                                                 .firstOrNull { it.packageName == packageName }
@@ -146,33 +143,40 @@ class MainActivity : ComponentActivity() {
                                             } else {
                                                 Route.EntryDetail(packageName, fromPicker = true)
                                             }
-                                            if (Config.pickTarget() == "list") {
-                                                navigator.push(detail)
-                                            } else {
-                                                // 主页模式：直接替换选择页，返回即回主页；
-                                                // 不做多层 pop，避免闪列表与黑屏。
-                                                navigator.replace(detail)
-                                            }
-                                        }
-                                    },
-                                )
-                            }
-                            entry<Route.EntryDetail>(swipeDismiss = swipeDismiss) { entry ->
-                                EntryDetailScreen(
-                                    packageName = entry.packageName,
-                                    onBack = { navigator.pop() },
-                                )
-                            }
-                            entry<Route.MultiSignerDetail>(swipeDismiss = swipeDismiss) { entry ->
-                                MultiSignerDetailScreen(
-                                    packageName = entry.packageName,
-                                    onBack = { navigator.pop() },
-                                )
+                                            navigator.openFromPicker(detail, returnHome = Config.pickTarget() == "home")
+                                        },
+                                    )
+                                }
+                                entry<Route.EntryDetail>(swipeDismiss = swipeDismiss) { entry ->
+                                    FinishPickerEntrance(entry)
+                                    EntryDetailScreen(
+                                        packageName = entry.packageName,
+                                        onBack = { if (navigator.current() == entry) navigator.pop() },
+                                    )
+                                }
+                                entry<Route.MultiSignerDetail>(swipeDismiss = swipeDismiss) { entry ->
+                                    FinishPickerEntrance(entry)
+                                    MultiSignerDetailScreen(
+                                        packageName = entry.packageName,
+                                        onBack = { if (navigator.current() == entry) navigator.pop() },
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/** 等待实际转场结束，包含关闭系统动画时的零时长入场。 */
+@Composable
+private fun FinishPickerEntrance(entry: Route) {
+    val transition = LocalNavTransitionScope.current
+    val navigator = LocalNavigator.current
+    LaunchedEffect(entry, transition) {
+        snapshotFlow { !transition.isRunning && transition.relativeDepth == 0f }.first { it }
+        navigator.finishEntrance(entry)
     }
 }

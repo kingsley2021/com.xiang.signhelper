@@ -1,5 +1,8 @@
 package com.xiang.signhelper.ui.screen.catalog
 
+import com.xiang.signhelper.ui.component.PreferenceSymbol
+import top.yukonga.miuix.kmp.icon.symbol.GridView
+import top.yukonga.miuix.kmp.icon.symbol.Delete
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,10 +19,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,7 +34,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -50,13 +53,12 @@ import com.xiang.signhelper.ui.component.pageScroll
 import com.xiang.signhelper.ui.component.rememberAppIcon
 import com.xiang.signhelper.util.SignatureUtil
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.ListPopupDefaults
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
@@ -65,10 +67,11 @@ import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Add
-import top.yukonga.miuix.kmp.icon.extended.MoreCircle
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.MoreCircle
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
@@ -93,14 +96,12 @@ private fun isHexSignature(text: String): Boolean =
  * - **选择 APK**：SAF 选安装包文件，只读取并展示包名/签名原始数据（可复制），
  *   **不会**加入伪装列表；伪装目标只从「选择已安装应用」来。
  *
- * 「选择已安装应用」选中后弹「编辑伪造签名」。
+ * 「选择已安装应用」选中后侧滑进入详情页。
  */
 @Composable
 fun CatalogScreen(
     bottomPadding: Dp = 0.dp,
-    /** 从已安装应用二级页带回来的包名；消费后由调用方清空。 */
-    pendingInstalledPackage: String? = null,
-    onPendingInstalledConsumed: () -> Unit = {},
+    isForeground: Boolean = true,
     onOpenInstalledPicker: () -> Unit = {},
     onOpenDetail: (String, Boolean) -> Unit = { _, _ -> },
 ) {
@@ -110,7 +111,8 @@ fun CatalogScreen(
     // 唯一数据源。读它就是订阅：SignStore 内部改了，本页重组。
     val entries = SignStore.entries
     // 超多应用时的搜索：只过滤应用列表，不影响上面的操作卡。
-    var query by remember { mutableStateOf("") }
+    val search = rememberTextFieldState()
+    val query = search.text.toString()
     // 应用更新后签名会变：进入目录时后台静默刷新一遍已安装应用的原始签名。
     LaunchedEffect(Unit) {
         val snapshot = SignStore.entries
@@ -138,13 +140,11 @@ fun CatalogScreen(
 
     // 文案在组合期取好，回调里直接用 —— 避免在非组合上下文里用 LocalContext 取资源
     // （配置变化时可能拿到旧值）。
-    val failedInstalledText = stringResource(R.string.catalog_pick_installed_failed)
     val failedApkText = stringResource(R.string.catalog_pick_failed)
     val noPickerText = stringResource(R.string.catalog_pick_no_picker)
 
     // 对话框状态。用「目标条目」而不是布尔值：对话框标题/初值直接从目标上取。
     var deleting by remember { mutableStateOf<SignEntry?>(null) }
-    var showBugDialog by remember { mutableStateOf(false) }
     // 升级到本版本后提示一次：选择 APK 已移到悬浮按钮。
     var showFabHint by remember {
         mutableStateOf(!Config.isFabHintShown() && SignStore.entries.isNotEmpty())
@@ -216,25 +216,6 @@ fun CatalogScreen(
         return entry
     }
 
-    // 从「选择已安装应用」二级页回来：读签名 → 入库 → 弹编辑框。
-    LaunchedEffect(pendingInstalledPackage) {
-        val packageName = pendingInstalledPackage ?: return@LaunchedEffect
-        // 注意：这里**先**读签名、入库，最后才 consume。
-        // 如果在 withContext 之前就把 pending 清空，key 从包名变成 null 会立刻
-        // 取消这个 effect，签名根本没读、条目也不会进列表。
-        val meta = withContext(Dispatchers.IO) {
-            runCatching { SignatureUtil.readInstalledApp(context, packageName) }.getOrNull()
-        }
-        if (meta == null) {
-            pickError = failedInstalledText
-            onPendingInstalledConsumed()
-            return@LaunchedEffect
-        }
-        // 详情页由 MainActivity 在选择时直接 push；这里只负责入库，避免重复导航。
-        upsert(meta)
-        onPendingInstalledConsumed()
-    }
-
     // SAF 选 APK。用 OpenDocument 而不是 GetContent：不需要 READ_EXTERNAL_STORAGE，
     // 也不需要用户先把 APK 放进某个固定目录。
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -294,12 +275,11 @@ fun CatalogScreen(
                         }
                     },
                 )
-                IconButton(
+                GlassIconButton(
                     onClick = { showMoreMenu = true },
-                    holdDownState = showMoreMenu,
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.MoreCircle,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.MoreCircle),
                         contentDescription = stringResource(R.string.catalog_menu_more),
                         tint = MiuixTheme.colorScheme.onSurface,
                     )
@@ -315,42 +295,18 @@ fun CatalogScreen(
             verticalArrangement = Arrangement.spacedBy(0.dp),
             overscrollEffect = null,
         ) {
-            // ---------------------------------------------------------- 已知问题提醒
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFFD7F5DC))
-                        .clickable { showBugDialog = true }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "ⓘ",
-                        color = Color(0xFF1B5E20),
-                        style = MiuixTheme.textStyles.body2,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.catalog_known_bugs),
-                        color = Color(0xFF1B5E20),
-                        style = MiuixTheme.textStyles.footnote1,
-                    )
-                }
-            }
-
             // ---------------------------------------------------------- 操作卡
             item {
                 Card(modifier = Modifier.cardPadding()) {
                     ArrowPreference(
+                        startAction = { PreferenceSymbol(MiuixIcons.Symbol.GridView) },
                         title = stringResource(R.string.catalog_pick_installed),
                         summary = stringResource(R.string.catalog_pick_installed_summary),
                         enabled = !reading,
                         onClick = onOpenInstalledPicker,
                     )
                     ArrowPreference(
+                        startAction = { PreferenceSymbol(MiuixIcons.Symbol.Delete) },
                         title = stringResource(R.string.catalog_clear),
                         summary = stringResource(R.string.catalog_clear_summary),
                         enabled = entries.isNotEmpty(),
@@ -362,10 +318,9 @@ fun CatalogScreen(
             // ---------------------------------------------------------- 搜索
             item {
                 TextField(
-                    value = query,
-                    onValueChange = { query = it },
+                    state = search,
                     label = stringResource(R.string.catalog_search_hint),
-                    singleLine = true,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -451,20 +406,9 @@ fun CatalogScreen(
             onDismiss = { pickError = null },
         )
 
-        // 已知问题提醒
-        MessageDialog(
-            show = showBugDialog,
-            title = stringResource(R.string.catalog_known_bugs_title),
-            summary = stringResource(R.string.catalog_known_bugs_dialog),
-            confirmText = stringResource(R.string.common_got_it),
-            showCancel = false,
-            onConfirm = { showBugDialog = false },
-            onDismiss = { showBugDialog = false },
-        )
-
         // 选择 APK 已移到悬浮按钮，首次升级提示一次
         MessageDialog(
-            show = showFabHint,
+            show = isForeground && showFabHint,
             title = stringResource(R.string.catalog_known_bugs_title),
             summary = stringResource(R.string.catalog_fab_hint),
             confirmText = stringResource(R.string.common_got_it),
@@ -506,7 +450,7 @@ fun CatalogScreen(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = MiuixIcons.Add,
+            painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
             contentDescription = stringResource(R.string.catalog_pick),
             tint = MiuixTheme.colorScheme.onPrimary,
             modifier = Modifier.size(28.dp),

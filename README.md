@@ -34,7 +34,7 @@
 
 ## 构建
 
-需要 JDK 21 与 Android SDK（compileSdk 37 / build-tools 37.0.0）。
+需要 JDK 21 与 Android SDK（compileSdk 37.2 / build-tools 37.0.0）。
 
 ```bash
 ./gradlew :app:assembleDebug      # ~12 MB
